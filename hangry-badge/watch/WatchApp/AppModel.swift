@@ -6,6 +6,7 @@
 //   3. Save it for the complication.
 //   4. Send it to the badge. The badge then counts down on its own.
 
+import Combine
 import Foundation
 import WatchKit
 import WidgetKit
@@ -76,7 +77,8 @@ final class AppModel: ObservableObject {
 
     // MARK: Life cycle
 
-    func start() async {
+    /// refreshNow = false: the caller runs its own refresh (background task).
+    func start(refreshNow: Bool = true) async {
         guard !started else { return }
         started = true
         badge.onStatus = { [weak self] status in
@@ -84,7 +86,7 @@ final class AppModel: ObservableObject {
         }
         await health.requestAuthorization()
         scheduleBackgroundRefresh()
-        _ = await refresh()
+        if refreshNow { _ = await refresh() }
     }
 
     func enterBackground() {

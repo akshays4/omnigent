@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
             if let refreshTask = task as? WKApplicationRefreshBackgroundTask {
                 Task { @MainActor in
                     let model = AppModel.shared
-                    await model.start()
+                    await model.start(refreshNow: false)
                     await model.refresh(timeout: 8)
                     model.badge.disconnectWhenIdle()
                     model.scheduleBackgroundRefresh()

@@ -7,6 +7,7 @@
 // All CoreBluetooth calls and callbacks run on the main queue
 // (CBCentralManager(queue: nil)). Callers call it from the main thread.
 
+import Combine
 import CoreBluetooth
 import Foundation
 
@@ -94,6 +95,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     func forgetBadge() {
         disconnect()
         savedID = nil
+        peripheral?.delegate = nil
         peripheral = nil
         commandChar = nil
         status = nil
@@ -125,7 +127,9 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
         }
         if !central.isScanning {
             state = .searching
-            central.scanForPeripherals(withServices: [serviceUUID], options: nil)
+            // Duplicates on: a weak first advert must not hide the badge for the whole scan.
+            central.scanForPeripherals(withServices: [serviceUUID],
+                                       options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         }
     }
 
@@ -188,7 +192,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         // Pair only with a badge that is close (worn by the same person).
         let rssi = RSSI.intValue
-        guard rssi != 127, rssi > -75 else { return }
+        guard state == .searching, rssi != 127, rssi > -75 else { return }
         central.stopScan()
         savedID = peripheral.identifier
         self.peripheral = peripheral
@@ -198,11 +202,13 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard peripheral == self.peripheral else { return }  // ignore an old badge
         peripheral.discoverServices([serviceUUID])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
+        guard peripheral == self.peripheral else { return }  // ignore an old badge
         state = .idle
         commandChar = nil
         if !completions.isEmpty { finish(success: false) }
@@ -210,6 +216,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                         error: Error?) {
+        guard peripheral == self.peripheral else { return }  // ignore an old badge
         state = .idle
         commandChar = nil
         if !completions.isEmpty { finish(success: false) }
@@ -218,6 +225,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
     // MARK: CBPeripheralDelegate
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard peripheral == self.peripheral else { return }
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
             // No error and no badge service: this is not our badge. Forget it.
             if error == nil { savedID = nil }
@@ -229,6 +237,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                     error: Error?) {
+        guard peripheral == self.peripheral else { return }
         for c in service.characteristics ?? [] {
             if c.uuid == commandUUID { commandChar = c }
             if c.uuid == statusUUID {
@@ -246,6 +255,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
                     error: Error?) {
+        guard peripheral == self.peripheral else { return }
         if error != nil { writeFailed = true }
         inFlight = max(0, inFlight - 1)
         if inFlight == 0 && queue.isEmpty && !completions.isEmpty {
@@ -255,7 +265,7 @@ final class BadgeLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBP
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                     error: Error?) {
-        guard error == nil, characteristic.uuid == statusUUID,
+        guard peripheral == self.peripheral, error == nil, characteristic.uuid == statusUUID,
               let value = characteristic.value, let s = BadgeStatus(data: value) else { return }
         status = s
         onStatus?(s)
