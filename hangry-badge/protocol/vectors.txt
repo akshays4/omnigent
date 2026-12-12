@@ -1,0 +1,12 @@
+# Hangry Badge protocol v1 test vectors. Used by the C++, Swift and Python tests.
+# cmd    <opcode> <key> <arg> <bytes as hex>
+# status <mood> <battery> <result> <secs_until_hangry> <local_event> <secs_since_event> <bytes as hex>
+cmd 1 0x2B1D4E7A 14400 01017a4e1d2b40380000
+cmd 1 0x2B1D4E7A 0 01017a4e1d2b00000000
+cmd 2 0x2B1D4E7A 10800 01027a4e1d2b302a0000
+cmd 1 0xFFFFFFFF 86400 0101ffffffff80510100
+cmd 2 0x00000001 600 01020100000058020000
+status 0 87 0 12345 0 4294967295 010057003930000000ffffffff
+status 1 255 3 0 1 3600 0101ff030000000001100e0000
+status 1 4 255 0 2 59 010104ff00000000023b000000
+status 0 100 0 86400 1 0 01006400805101000100000000

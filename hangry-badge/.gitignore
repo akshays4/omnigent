@@ -1,0 +1,5 @@
+watch/.build/
+firmware/test/test_badge_core
+firmware/test/render_screens
+firmware/test/*.pbm
+__pycache__/
